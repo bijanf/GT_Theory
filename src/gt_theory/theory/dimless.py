@@ -1,23 +1,42 @@
 """The nine dimensionless numbers of the coupled thermal-hydraulic
-framework (Section 3 of the accompanying paper).
+framework, in the **legacy empirical-track convention**.
 
-We adopt the scaling conventions of the accompanying paper:
+!!! CONVENTION WARNING -- READ BEFORE USING THESE NUMBERS !!!
+
+The groups computed here are the legacy convention of the (parked)
+empirical borehole track.  They do **not** match the manuscript's
+eq. ``dim_groups_mass``, which defines
+
+    N_p     = S_s * mu * L^2 / (K_0 * tau)
+    N_alpha = phi * S_w * beta_w * mu * L^2 / (K_0 * tau)
+    Gamma   = alpha_w * Delta_T / (beta_w * Delta_p)    [dimensionless]
+
+whereas this module uses ``N_p = S_s * Delta_p / phi`` and, worst of all,
+a ``Gamma = rho_0 * alpha_w * Delta_T / mu`` that is **dimensional**:
+its units are kg m^-3 K^-1 K / (Pa s) = s m^-2, not a pure number (with
+the module defaults it evaluates to ~210 s m^-2 per kelvin of Delta_T).
+Nothing here may therefore be quoted as a manuscript dimensionless
+group.  **Manuscript-facing regime coordinates must come from**
+:mod:`gt_theory.theory.regime_coords`, which computes the coupling ratio
+``Gamma * N_alpha / N_p`` and the storage capacity actually plotted by
+fig08 and fig12.  The arithmetic below is retained unchanged so the
+parked empirical figures still reproduce; the module also exports the
+physical constants used repo-wide.
+
+Legacy definitions, as computed:
 
     N_p     = S_s * Delta_p / (phi)                    storage / pressure
     N_s     = phi                                       saturation storage
     N_alpha = phi * S_w * beta_w * Delta_p              thermal expansion storage
-    Gamma   = (rho_0 * alpha_w * Delta_T) / mu          thermal-hydraulic coupling
+    Gamma   = (rho_0 * alpha_w * Delta_T) / mu          DIMENSIONAL (s m^-2)
     N_Q     = Q_w * tau / phi                           water source
     Fo      = kappa * tau / L^2                         Fourier
     Pe_T    = v_darcy * L / kappa                       thermal Peclet
     L_calL  = rho_i * L_f * phi / ((rho c)_eff * Delta_T)   latent heat
     Q_calQ  = q_dot * tau / ((rho c)_eff * Delta_T)     heat source
 
-These nine numbers partition the subsurface into regimes (Section 7 of
-the accompanying paper).  The two diagrams that anchor Figure 5 are:
-
-* Pe_T - L_calL  (heat transport: conduction vs advection vs latent)
-* N_p   - Gamma * N_alpha  (mass transport: pressure vs thermal feedback)
+Of these only ``Fo``, ``Pe_T``, ``L_calL`` and ``Q_calQ`` agree with the
+manuscript; the mass-side four do not.
 
 This module computes the nine numbers from a curated set of per-site
 parameters, with sensible lithology defaults when site-specific values
@@ -86,7 +105,18 @@ class DimensionlessNumbers:
 
 
 def compute_site_dimless(p: SiteDimensionlessParams) -> DimensionlessNumbers:
-    """Compute the nine numbers for a single site."""
+    """Compute the nine numbers for a single site.
+
+    !!! CONVENTION WARNING !!!  These are the **legacy empirical-track**
+    definitions (see the module docstring).  They do *not* match the
+    manuscript's eq. ``dim_groups_mass``: ``N_p`` here is
+    ``S_s * Delta_p / phi`` rather than ``S_s * mu * L^2 / (K_0 * tau)``,
+    and ``Gamma`` here is ``rho_0 * alpha_w * Delta_T / mu``, which is
+    **dimensional** (s m^-2) and so is not a dimensionless group at all.
+    Do not quote these in the numerical manuscript; manuscript-facing
+    regime coordinates come from
+    :func:`gt_theory.theory.regime_coords.compute_regime_coords`.
+    """
     N_p = p.specific_storage * p.delta_p_Pa / max(p.porosity, 1.0e-12)
     N_s = p.porosity
     N_alpha = p.porosity * p.sat_water * p.beta_w_inv_Pa * p.delta_p_Pa

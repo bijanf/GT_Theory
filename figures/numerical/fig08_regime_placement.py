@@ -4,14 +4,22 @@ plotted on the theory paper's two regime diagrams.
 
 Panel a: (Pe_T, ℒ) plane (heat transport: conduction vs advection
 vs latent).
-Panel b: (N_p, Γ N_α) plane (mass transport: pressure vs thermal
-feedback).
+Panel b: mass-transport plane (storage capacity φ β_w Δp against the
+coupling ratio Γ N_α / N_p).
 
 Each case is a labelled marker; the regime boundary lines from
 the theory paper are overlaid as dashed.
 
+This is the plain scatter version.  The figure that goes into the
+manuscript is the richer *atlas* rendering produced by
+``fig08_regime_atlas.py`` (same two planes, plus a framed inset of each
+case's defining field), which writes
+``outputs/figures/numerical/fig08_regime_placement.pdf``.  The two
+scripts previously shared that output path, so whichever ran last
+silently won; this one now writes its own file.
+
 Output:
-``outputs/figures/numerical/fig08_regime_placement.pdf``.
+``outputs/figures/numerical/fig08_regime_scatter.pdf``.
 """
 
 from __future__ import annotations
@@ -144,13 +152,15 @@ def _panel_np_gamma(ax, df: pd.DataFrame) -> None:
             fontsize=6.5,
             color=CASE_COLOURS[c],
         )
-    ax.axhline(1.0, color="0.4", linestyle="--", linewidth=0.6, label=r"$\Gamma N_\alpha = 1$")
+    ax.axhline(
+        1.0, color="0.4", linestyle="--", linewidth=0.6, label=r"$\Gamma N_\alpha / N_p = 1$"
+    )
     ax.set_xscale("log")
     ax.set_yscale("log")
     ax.set_xlim(1e-7, 1e-2)
     ax.set_ylim(1e-1, 1e3)
-    ax.set_xlabel(r"$N_p = \phi \beta_w \Delta p$")
-    ax.set_ylabel(r"$\Gamma N_\alpha = \alpha_w \Delta T / \beta_w \Delta p$")
+    ax.set_xlabel(r"$\phi\,\beta_w\,\Delta p$")
+    ax.set_ylabel(r"$\Gamma N_\alpha / N_p = \alpha_w\,\Delta T / (\beta_w\,\Delta p)$")
     ax.text(
         2e-7,
         200,
@@ -183,7 +193,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--out",
-        default="outputs/figures/numerical/fig08_regime_placement.pdf",
+        # Distinct from fig08_regime_atlas.py's output: that script renders
+        # the manuscript's fig08_regime_placement.pdf, and sharing the path
+        # meant whichever ran last silently overwrote the other.
+        default="outputs/figures/numerical/fig08_regime_scatter.pdf",
     )
     args = parser.parse_args(argv)
 

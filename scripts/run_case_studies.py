@@ -16,8 +16,8 @@ from pathlib import Path
 import numpy as np
 
 from gt_theory.cases import CASES
-from gt_theory.diagnostics.regime import latent_heat_regime_l
-from gt_theory.theory.dimless import L_FUSION, RHO_C_EFF_DEFAULT, RHO_ICE
+from gt_theory.theory.dimless import RHO_C_EFF_DEFAULT
+from gt_theory.theory.regime_coords import compute_regime_coords
 
 
 def _compute_dimless(ds, case_name: str) -> dict[str, float]:
@@ -39,28 +39,26 @@ def _compute_dimless(ds, case_name: str) -> dict[str, float]:
         v_d_char = float(np.nanmedian(np.abs(ds["v_darcy"].values)))
     else:
         v_d_char = 0.0
-    Pe_T = v_d_char * L_m / kappa
     porosity = float(ds.attrs.get("param.porosity", 0.10))
-    L_dim = float(
-        latent_heat_regime_l(
-            porosity=porosity,
-            delta_T_K=delta_T,
-            rho_c_eff=RHO_C_EFF_DEFAULT,
-        )
-    )
-    # Gamma * N_alpha proxy: thermal-expansion-driven pressure scale
-    # alpha_w * delta_T / beta_w divided by characteristic geological pressure.
-    alpha_w = 2.1e-4
-    beta_w = 4.5e-10
+    # Characteristic geological pressure scale for the figure convention
+    # (alpha_w * delta_T / beta_w divided by this scale gives Gamma*N_alpha).
     p_scale = 1.0e6
-    Gamma_N_alpha = (alpha_w * delta_T) / (beta_w * p_scale)
-    # N_p: storage / pressure
-    N_p = porosity * beta_w * p_scale
+    # Single shared helper (theory.regime_coords) so this driver and the
+    # scale-sensitivity sweep / fig08 / fig12 draw on identical math.
+    coords = compute_regime_coords(
+        L_m=L_m,
+        q_c_m_s=v_d_char,
+        kappa_m2_s=kappa,
+        porosity=porosity,
+        delta_T_K=delta_T,
+        delta_p_Pa=p_scale,
+        rho_c_eff=RHO_C_EFF_DEFAULT,
+    )
     return {
-        "Pe_T": Pe_T,
-        "L_calL": L_dim,
-        "Gamma_N_alpha": Gamma_N_alpha,
-        "N_p": N_p,
+        "Pe_T": float(coords.Pe_T),
+        "L_calL": float(coords.L_calL),
+        "Gamma_N_alpha": float(coords.Gamma_N_alpha),
+        "N_p": float(coords.N_p),
         "delta_T_K": delta_T,
     }
 

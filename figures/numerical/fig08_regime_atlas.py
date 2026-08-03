@@ -6,13 +6,14 @@ four canonical case studies are placed at their solver-computed
 coordinates on the heat-transport plane (Pe_T, L), and each is fused
 to a framed inset thumbnail of its own defining field, so that
 parameter-space position is welded to representative behaviour.  A
-companion strip carries the mass-transport plane (N_p, Gamma N_alpha).
+companion strip carries the mass-transport plane (storage capacity
+phi*beta_w*dp against the coupling ratio Gamma*N_alpha/N_p).
 
 Panel a (hero): (Pe_T, L) heat-transport plane with signature-field
   insets -- permafrost ice-saturation active layer; geothermal
   advective temperature plume; arid-basin conduction; thermo-poro
   thermal overpressure pulse.
-Panel b: (N_p, Gamma N_alpha) mass-transport plane.
+Panel b: mass-transport plane, single boundary Gamma*N_alpha/N_p = 1.
 
 Output: ``outputs/figures/numerical/fig08_regime_placement.pdf``
 (same filename as the figure it supersedes, so the manuscript include
@@ -193,13 +194,14 @@ def _panel_mass(ax, df: pd.DataFrame) -> None:
             fontsize=6,
             color=CASE_COLOURS[c],
         )
+    # The single coupling boundary: Gamma*N_alpha/N_p = 1.
     ax.axhline(1.0, color="0.4", linestyle="--", linewidth=0.6)
     ax.set_xscale("log")
     ax.set_yscale("log")
     ax.set_xlim(1e-7, 1e-2)
     ax.set_ylim(1e-1, 1e3)
-    ax.set_xlabel(r"$N_p = \phi \beta_w \Delta p$")
-    ax.set_ylabel(r"$\Gamma N_\alpha = \alpha_w \Delta T / (\beta_w \Delta p)$")
+    ax.set_xlabel(r"$\phi\,\beta_w\,\Delta p$")
+    ax.set_ylabel(r"$\Gamma N_\alpha / N_p = \alpha_w\,\Delta T / (\beta_w\,\Delta p)$")
     ax.text(
         2e-7,
         200,
