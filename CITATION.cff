@@ -1,11 +1,25 @@
 cff-version: 1.2.0
 title: >-
-  GT_Theory — Empirical validation pipeline for coupled thermal-hydraulic
-  continental subsurface dynamics
+  GT_Theory — Coupled thermal-hydraulic solver and analysis pipeline for the
+  continental subsurface
 message: >-
   If you use this software or its accompanying manuscript, please cite both
   the manuscript and this repository (Zenodo DOI on release).
 type: software
+version: 1.0.0
+date-released: '2026-08-03'
+abstract: >-
+  Reference implementation accompanying the manuscript on integrated interface
+  dynamics (LSAI/SWRI/CMI) and the dimensionless numbers that partition the
+  continental subsurface into thermal-hydraulic regimes. Provides a primary
+  1-D cell-centred finite-volume solver (backward Euler, harmonic-mean face
+  coefficients, first-order upwind advection, sequential Picard coupling,
+  apparent-heat-capacity freeze-thaw) with discrete mass- and energy-budget
+  diagnostics; an independent Crank-Nicolson finite-difference reference
+  solver for cross-verification; six analytical benchmarks (Carslaw-Jaeger,
+  Stefan, Theis, Terzaghi, undrained thermo-poroelastic ratio, Bonacina);
+  canonical 1-D and 2-D regime case studies; and field benchmarks against
+  Tarim Basin borehole heat flow and the Umiujaq permafrost supersite.
 authors:
   - given-names: Masoud
     family-names: Rostami
@@ -20,5 +34,13 @@ authors:
   - given-names: Farahnaz
     family-names: Fazel-Rastgar
     affiliation: University of KwaZulu-Natal, Durban
+keywords:
+  - continental subsurface
+  - thermal-hydraulic coupling
+  - freeze-thaw
+  - permafrost
+  - geothermal
+  - finite volume
+  - conservation diagnostics
 repository-code: 'https://github.com/bijanf/GT_Theory'
 license: MIT

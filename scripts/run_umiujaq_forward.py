@@ -146,6 +146,33 @@ def synthetic_forcing(
     return annual_mean_C + seasonal + trend + noise
 
 
+def observed_forcing(path: str | Path, var: str, nt: int, dt_s: float) -> np.ndarray:
+    """Load the operator-prepared REAL ground-surface-temperature product
+    (``data/supersite_umiujaq/processed/gst_observed.nc``) and resample the
+    chosen variable onto the solver time grid.
+
+    ``var`` selects the surface series: ``gst_1m_degC`` (shallowest reliable
+    thermistor, continuous 2014-2024, the recommended no-splice forcing),
+    ``gst_0m_degC`` (true 0 m GST, 2001-2014), or ``gst_degC`` (spliced full
+    record).  Interior NaNs are linearly filled so the Dirichlet top BC is
+    finite at every step.  See ``scripts/run_umiujaq_benchmark.py`` for the
+    full field benchmark that compares the sweep against observed T(z, t).
+    """
+    ds = xr.open_dataset(path)
+    series = ds[var].values.astype(float)
+    finite = np.where(np.isfinite(series))[0]
+    if finite.size == 0:
+        raise ValueError(f"{var} has no finite samples in {path}")
+    series = series[finite[0] : finite[-1] + 1]
+    # linear-fill interior gaps
+    idx = np.arange(series.size)
+    good = np.isfinite(series)
+    series = np.interp(idx, idx[good], series[good])
+    obs_x = np.linspace(0.0, 1.0, series.size)
+    solver_x = np.linspace(0.0, 1.0, nt)
+    return np.interp(solver_x, obs_x, series)
+
+
 def nordicana_forcing(path: str | Path, nt: int, dt_s: float) -> np.ndarray:
     """Load operator-prepared D9 daily GST netCDF and resample onto the
     solver time grid by linear interpolation."""
@@ -181,7 +208,14 @@ def run_coupling_sweep(
     # Initial conditions: linear from surface GST to base T at -2 °C.
     z_grid = np.arange(0.0, geom["depth_max_m"] + 0.5 * geom["dz_m"], geom["dz_m"])
     T_init = np.linspace(gst[0], -2.0, z_grid.size)
-    p_init = np.zeros_like(z_grid)  # gauge pressure; bottom BC keeps it hydrostatic
+    # Pressure IC must be the hydrostatic profile the solver's Darcy operator
+    # and ``neumann_hydrostatic`` bottom BC treat as equilibrium
+    # (p = rho_w g z).  Seeding p_init = 0 (uniform) is NOT hydrostatic: it
+    # sits far from equilibrium and, because the pressure diffusivity is
+    # enormous, the Crank-Nicolson step over-corrects and rings at +/- K_hyd
+    # for the first steps -- a numerical spin-up artefact that spuriously
+    # activates the advective coupling term.  Use the true hydrostatic state.
+    p_init = props["rho_w"] * props["g"] * z_grid
 
     T_stack = []
     p_stack = []
@@ -297,14 +331,24 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--forcing",
-        choices=["synthetic", "nordicana"],
+        choices=["synthetic", "nordicana", "observed"],
         default="synthetic",
-        help="GST forcing source",
+        help="GST forcing source ('observed' = real VDTBS gst_observed.nc)",
     )
     parser.add_argument(
         "--forcing-file",
         default="data/supersite_umiujaq/processed/d9_VDTSYBU_Tsurf_daily.nc",
         help="Path to operator-prepared D9 forcing netCDF (when --forcing=nordicana)",
+    )
+    parser.add_argument(
+        "--observed-file",
+        default="data/supersite_umiujaq/processed/gst_observed.nc",
+        help="Path to the real VDTBS GST product (when --forcing=observed)",
+    )
+    parser.add_argument(
+        "--forcing-var",
+        default="gst_1m_degC",
+        help="Variable in the observed product to use as GST (when --forcing=observed)",
     )
     parser.add_argument(
         "--years",
@@ -341,6 +385,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.forcing == "synthetic":
         gst = synthetic_forcing(nt, dt_s)
+    elif args.forcing == "observed":
+        gst = observed_forcing(args.observed_file, args.forcing_var, nt, dt_s)
     else:
         gst = nordicana_forcing(args.forcing_file, nt, dt_s)
 
@@ -352,11 +398,12 @@ def main(argv: list[str] | None = None) -> int:
         coupling_grid=list(sweep),
     )
     ds.attrs["forcing_source"] = args.forcing
-    ds.attrs["forcing_synthetic_params"] = (
-        "annual_mean=-3C, seasonal_amp=15C, warming=0.5K/decade, sigma=0.5K"
-        if args.forcing == "synthetic"
-        else "operator-prepared D9"
-    )
+    if args.forcing == "synthetic":
+        ds.attrs["forcing_synthetic_params"] = "annual_mean=-3C, seasonal_amp=15C, warming=0.5K/decade, sigma=0.5K"
+    elif args.forcing == "observed":
+        ds.attrs["forcing_synthetic_params"] = f"real VDTBS {args.forcing_var} from {args.observed_file}"
+    else:
+        ds.attrs["forcing_synthetic_params"] = "operator-prepared D9"
 
     out_path = Path(args.out).expanduser().resolve()
     out_path.parent.mkdir(parents=True, exist_ok=True)

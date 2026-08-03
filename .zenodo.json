@@ -1,17 +1,19 @@
 {
-  "title": "GT_Theory — Empirical validation pipeline for coupled thermal-hydraulic continental subsurface dynamics",
-  "description": "Software accompanying the manuscript on integrated interface dynamics (LSAI/SWRI/CMI) and the nine dimensionless numbers that partition the continental subsurface into predicted regimes. Implements 1-D finite-volume and Crank–Nicolson forward solvers with freeze–thaw phase change, hierarchical Bayesian inversion of borehole temperature profiles, and six empirical fingerprints against a global borehole archive.",
+  "title": "GT_Theory — Coupled thermal-hydraulic solver and analysis pipeline for the continental subsurface",
+  "version": "1.0.0",
+  "description": "Reference implementation accompanying the manuscript on integrated interface dynamics (LSAI/SWRI/CMI) and the dimensionless numbers that partition the continental subsurface into thermal-hydraulic regimes. Provides a primary 1-D cell-centred finite-volume solver (backward Euler, harmonic-mean face coefficients, first-order upwind advection, sequential Picard coupling, apparent-heat-capacity freeze-thaw) instrumented with discrete mass- and energy-budget diagnostics; an independent Crank-Nicolson finite-difference reference solver for cross-verification; six analytical benchmarks (Carslaw-Jaeger, Stefan, Theis, Terzaghi, undrained thermo-poroelastic ratio, Bonacina); canonical 1-D and 2-D regime case studies; and field benchmarks against Tarim Basin borehole heat flow and the Umiujaq permafrost supersite. The solver implements a reduced form of the theoretical closure: the phase-change mass source, poroelastic porosity evolution, skeleton momentum balance and gas phase are not carried, and the budget diagnostics quantify the size of each omission rather than assuming it small.",
   "license": "MIT",
   "upload_type": "software",
   "access_right": "open",
   "keywords": [
     "continental subsurface",
-    "borehole inversion",
     "thermal-hydraulic coupling",
+    "freeze-thaw",
     "permafrost",
     "geothermal",
-    "Crank-Nicolson",
-    "Bayesian inversion"
+    "finite volume",
+    "conservation diagnostics",
+    "borehole temperature"
   ],
   "creators": [
     {"name": "Rostami, Masoud", "affiliation": "LMD/IPSL, ENS-PSL"},

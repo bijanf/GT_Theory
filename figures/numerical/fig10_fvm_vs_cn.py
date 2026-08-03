@@ -101,8 +101,10 @@ def _panel_a_conduction(ax) -> None:
     ax.invert_yaxis()
     ax.set_xlabel(r"$T$  ($^\circ$C)")
     ax.set_ylabel("depth (m)")
-    ax.legend(loc="lower right", frameon=False, fontsize=6)
-    ax.text(0.04, 0.04, "a", transform=ax.transAxes, fontsize=9, fontweight="bold", va="bottom")
+    ax.legend(loc="lower left", bbox_to_anchor=(0.0, 1.04), frameon=False,
+              fontsize=6, handlelength=1.4)
+    ax.text(-0.02, 1.04, "a", transform=ax.transAxes, fontsize=8,
+            fontweight="bold", va="bottom", ha="right")
 
 
 def _stefan_front_series(res, t_query):
@@ -189,17 +191,10 @@ def _panel_b_stefan(ax) -> None:
     )
     ax.set_xlabel("time (days)")
     ax.set_ylabel(r"freezing-front depth  $\xi(t)$  (m)")
-    ax.legend(loc="upper left", frameon=False, fontsize=6)
-    ax.text(
-        0.96,
-        0.04,
-        "b",
-        transform=ax.transAxes,
-        fontsize=9,
-        fontweight="bold",
-        va="bottom",
-        ha="right",
-    )
+    ax.legend(loc="lower left", bbox_to_anchor=(0.0, 1.04), frameon=False,
+              fontsize=6, handlelength=1.4)
+    ax.text(-0.02, 1.04, "b", transform=ax.transAxes, fontsize=8,
+            fontweight="bold", va="bottom", ha="right")
 
 
 def _panel_c_transient(ax) -> None:
@@ -246,9 +241,8 @@ def _panel_c_transient(ax) -> None:
     ax.set_xlabel("time (yr)")
     ax.set_ylabel(r"$\max_z |T_{\rm FV} - T_{\rm CN}|$  (mK)")
     ax.set_ylim(bottom=0.0)
-    ax.text(
-        0.96, 0.92, "c", transform=ax.transAxes, fontsize=9, fontweight="bold", va="top", ha="right"
-    )
+    ax.text(-0.02, 1.04, "c", transform=ax.transAxes, fontsize=8,
+            fontweight="bold", va="bottom", ha="right")
 
 
 def main(argv: list[str] | None = None) -> int:
