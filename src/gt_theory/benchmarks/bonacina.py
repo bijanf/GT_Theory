@@ -22,53 +22,23 @@ H at constant T).
 Reference: Bonacina, Comini, Fasano & Primicerio (1973), *Numerical
 solution of phase-change problems*, Int. J. Heat Mass Transfer
 16, 1825-1832.
+
+The enthalpy machinery itself lives in :mod:`gt_theory.theory.enthalpy`
+(the solvers' budget diagnostics need it, and a solver may not import a
+benchmark); it is re-exported here for the benchmark's original callers.
 """
 
 from __future__ import annotations
 
 import numpy as np
 
+from gt_theory.theory.enthalpy import column_integrated_enthalpy, enthalpy_density
 
-def enthalpy_density(
-    T: np.ndarray,
-    S_i: np.ndarray,
-    *,
-    porosity: float,
-    rho_r: float,
-    c_r: float,
-    rho_w: float,
-    c_w: float,
-    rho_i: float,
-    c_i: float,
-    L_f: float,
-    T_ref: float = 0.0,
-) -> np.ndarray:
-    """Volumetric enthalpy H(z, t) (J m^-3).
-
-    The latent-heat contribution is ``- phi rho_w L_f S_i``, i.e.
-    freezing decreases H at constant T (latent heat is released
-    on freezing, then carried as a negative-S_i contribution in
-    this sign convention).
-    """
-    T_a = np.asarray(T, dtype=float)
-    S_a = np.asarray(S_i, dtype=float)
-    phi = float(porosity)
-    sensible = (
-        (1.0 - phi) * rho_r * c_r + phi * ((1.0 - S_a) * rho_w * c_w + S_a * rho_i * c_i)
-    ) * (T_a - T_ref)
-    latent = -phi * rho_w * L_f * S_a
-    return sensible + latent
-
-
-def column_integrated_enthalpy(
-    T: np.ndarray,
-    S_i: np.ndarray,
-    z: np.ndarray,
-    **kwargs,
-) -> float:
-    """Integrate H(z) over the column using the trapezoidal rule."""
-    H = enthalpy_density(T, S_i, **kwargs)
-    return float(np.trapezoid(H, z))
+__all__ = [
+    "boundary_heat_flux_integrated",
+    "column_integrated_enthalpy",
+    "enthalpy_density",
+]
 
 
 def boundary_heat_flux_integrated(

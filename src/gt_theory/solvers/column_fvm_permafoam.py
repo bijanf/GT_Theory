@@ -107,6 +107,7 @@ from gt_theory.theory.effective_properties import (
     lambda_eff_geometric_mean,
     rho_c_eff_two_phase,
 )
+from gt_theory.theory.enthalpy import enthalpy_density
 from gt_theory.theory.freezing_curve import (
     FreezingCurveParams,
     apparent_volumetric_capacity,
@@ -114,6 +115,117 @@ from gt_theory.theory.freezing_curve import (
 )
 
 YEAR_S: float = 365.25 * 86400.0
+
+
+@dataclass(frozen=True)
+class BudgetDiagnostics:
+    """Per-time-step audit of one discrete conservation law.
+
+    Every array has shape ``(nt - 1,)`` and holds a column integral over
+    one time step, per unit cross-sectional area, so that the discrete
+    balance reads
+
+        ``storage = boundary_influx + source + residual``.
+
+    ``residual`` is the amount by which the *accepted* end-of-step state
+    ``(p, T, S_i)`` fails to satisfy the fully implicit balance.  It does
+    **not** vanish to machine precision, and that is the point: the
+    sequential Picard loop accepts an under-relaxed iterate as soon as the
+    solver increment drops below ``picard_tol_K`` / ``picard_tol_p``, so
+    the residual is bounded by the splitting-plus-relaxation error and
+    shrinks when those tolerances are tightened or the time step refined.
+    A budget that closed to machine zero would merely be re-checking the
+    tridiagonal solves; this one is a genuine convergence diagnostic.
+
+    The face coefficients used to form the fluxes are the Picard-lagged
+    ones the two linear systems were actually assembled from -- they
+    cannot be reconstructed after the run, which is why the accumulation
+    happens inside the time loop.
+
+    Attributes
+    ----------
+    equation
+        The continuous balance law this budget discretises, written out
+        term by term so a reader can check what is -- and is not -- in it.
+    units
+        Units of every term (a column integral per unit area).
+    storage, boundary_influx, source
+        The three groups of the balance, per time step.
+    terms
+        Named breakdown of the individual contributions; the keys depend
+        on which balance law this is.
+    """
+
+    equation: str
+    units: str
+    storage: np.ndarray
+    boundary_influx: np.ndarray
+    source: np.ndarray
+    terms: dict[str, np.ndarray]
+
+    @property
+    def residual(self) -> np.ndarray:
+        """Per-step closure error of the discrete balance."""
+        return self.storage - (self.boundary_influx + self.source)
+
+    @property
+    def step_scale(self) -> np.ndarray:
+        """Per-step normalising magnitude: the largest term in the balance."""
+        return np.maximum(
+            np.maximum(np.abs(self.storage), np.abs(self.boundary_influx)),
+            np.abs(self.source),
+        )
+
+    @property
+    def cumulative_residual(self) -> float:
+        """Signed closure error accumulated over the whole run."""
+        return float(np.sum(self.residual))
+
+    @property
+    def cumulative_scale(self) -> float:
+        """Largest cumulative term magnitude, used to normalise the run total."""
+        return float(
+            max(
+                np.sum(np.abs(self.storage)),
+                np.sum(np.abs(self.boundary_influx)),
+                np.sum(np.abs(self.source)),
+            )
+        )
+
+    @property
+    def residual_normalized(self) -> float:
+        """``|sum(residual)| / cumulative_scale`` -- the headline number.
+
+        Drift that is one-signed (a systematic leak) accumulates here,
+        whereas symmetric per-step noise cancels.
+        """
+        scale = self.cumulative_scale
+        return abs(self.cumulative_residual) / scale if scale > 0.0 else 0.0
+
+    @property
+    def max_step_residual_normalized(self) -> float:
+        """Worst single-step closure error, relative to the largest step.
+
+        Normalised by ``max(step_scale)`` over the run rather than by each
+        step's own scale: a step in which every term happens to be small
+        (the balance passing through zero) would otherwise divide a small
+        residual by a smaller scale and report a spurious O(1) failure.
+        """
+        scale = float(np.max(self.step_scale))
+        return float(np.max(np.abs(self.residual)) / scale) if scale > 0.0 else 0.0
+
+    def term_fraction(self, key: str) -> float:
+        """Size of a named term relative to the balance it sits in.
+
+        ``sum|term| / max(sum|term|, cumulative_scale)``, so the result is
+        bounded by 1 and reads as *what share of the mass (or energy)
+        balance this term would account for*.  Used for the
+        ``phase_change_omitted`` column of the budget table: a value near 1
+        means the omitted source would dominate the balance, not perturb it.
+        """
+        term = np.abs(self.terms[key]).sum()
+        denom = max(float(term), self.cumulative_scale)
+        return float(term) / denom if denom > 0.0 else 0.0
 
 
 @dataclass(frozen=True)
@@ -136,6 +248,24 @@ class ColumnFVMResult:
         Cell-centred diagnostic Darcy velocity (m s^-1).
     picard_iters : ndarray, shape (nt - 1,)
         Picard outer-iteration count consumed at each time step.
+    mass_flux_top, mass_flux_bot : ndarray, shape (nt - 1,)
+        Mass flux ``rho_w q`` through the top and bottom domain faces
+        (kg m^-2 s^-1), positive downward, at the accepted end-of-step
+        state of each step.
+    heat_flux_top, heat_flux_bot : ndarray, shape (nt - 1,)
+        Total heat flux (conduction + advection) through the same two
+        faces (W m^-2), positive downward.
+    mass_budget, energy_budget_scheme, energy_budget_enthalpy
+        Discrete conservation audits; see :class:`BudgetDiagnostics`.
+        ``energy_budget_scheme`` audits the apparent-heat-capacity PDE the
+        solver actually discretises, ``energy_budget_enthalpy`` the
+        conservative enthalpy balance; the gap between the two is the
+        chord error of the apparent-heat-capacity method.
+
+    Notes
+    -----
+    Every field after ``picard_iters`` is defaulted so that call sites
+    predating the budget diagnostics keep working unchanged.
     """
 
     z: np.ndarray
@@ -145,6 +275,13 @@ class ColumnFVMResult:
     S_i: np.ndarray
     v_darcy: np.ndarray
     picard_iters: np.ndarray
+    mass_flux_top: np.ndarray | None = None
+    mass_flux_bot: np.ndarray | None = None
+    heat_flux_top: np.ndarray | None = None
+    heat_flux_bot: np.ndarray | None = None
+    mass_budget: BudgetDiagnostics | None = None
+    energy_budget_scheme: BudgetDiagnostics | None = None
+    energy_budget_enthalpy: BudgetDiagnostics | None = None
 
 
 def _to_series(value, nt, name):
@@ -193,6 +330,58 @@ def _solve_tridiag(lower, diag, upper, rhs):
     ab[1, :] = diag
     ab[2, :-1] = lower[1:]
     return solve_banded((1, 1), ab, rhs)
+
+
+def _face_darcy_flux(p, M_cell, M_face, rho_w, g, dz, p_top, bot_p_bc, p_bot_fixed):
+    """Total (pressure + gravity) Darcy flux at the ``nz + 1`` control-volume
+    faces, positive downward, in exactly the discretisation the mass matrix
+    is assembled from -- including the half-cell distance at the top
+    Dirichlet face and each of the three bottom pressure conditions.
+    """
+    nz = p.size
+    kK_face = M_face / rho_w  # k_rel K_zz / mu at interior faces
+    q_face = np.empty(nz + 1)
+    q_face[1:-1] = -kK_face * ((p[1:] - p[:-1]) / dz - rho_w * g)
+    # Top boundary face (half-cell to the Dirichlet p_top).
+    q_face[0] = -(M_cell[0] / rho_w) * ((p[0] - p_top) / (0.5 * dz) - rho_w * g)
+    # Bottom boundary face.
+    if bot_p_bc == "neumann_hydrostatic":
+        q_face[-1] = 0.0
+    elif bot_p_bc == "dirichlet":
+        q_face[-1] = -(M_cell[-1] / rho_w) * ((p_bot_fixed - p[-1]) / (0.5 * dz) - rho_w * g)
+    else:  # zero-gradient: only gravity drives the bottom flux
+        q_face[-1] = -(M_cell[-1] / rho_w) * (-rho_w * g)
+    return q_face
+
+
+def _face_conductive_flux(T, lam_cell, lam_face, dz, T_surf, q_bot):
+    """Conductive heat flux ``-lambda dT/dz`` at the ``nz + 1`` faces,
+    positive downward, matching the energy-matrix assembly.  The bottom
+    face is the prescribed geothermal flux: ``lambda dT/dz = q_bot`` means
+    a *downward* conductive flux of ``-q_bot`` (positive ``q_bot`` supplies
+    heat from below).
+    """
+    nz = T.size
+    G = np.empty(nz + 1)
+    G[1:-1] = -lam_face * (T[1:] - T[:-1]) / dz
+    G[0] = -lam_cell[0] * (T[0] - T_surf) / (0.5 * dz)
+    G[-1] = -q_bot
+    return G
+
+
+def _face_advective_flux(T, q_face, rho_w, c_w, T_surf):
+    """First-order upwind advective heat flux ``rho_w c_w q T`` at the
+    ``nz + 1`` faces, positive downward, reproducing the upwinding of the
+    energy matrix bit for bit -- including the two boundary conventions:
+    the top face carries the Dirichlet surface value on inflow, and the
+    zero-gradient bottom face carries the interior cell value either way.
+    """
+    A = rho_w * c_w * np.asarray(q_face, dtype=float)
+    J = np.empty_like(A)
+    J[1:-1] = np.where(A[1:-1] >= 0.0, A[1:-1] * T[:-1], A[1:-1] * T[1:])
+    J[0] = A[0] * (T_surf if A[0] >= 0.0 else T[0])
+    J[-1] = A[-1] * T[-1]
+    return J
 
 
 def _darcy_cell_centred(p, k_rel, K_zz, mu, rho_w, g, dz, p_top, bot_p_bc):
@@ -331,6 +520,42 @@ def run_column_fvm_permafoam(
     v_all = np.empty((nt, nz))
     picard_iters_log = np.zeros(nt - 1, dtype=int)
 
+    # --- conservation-budget accumulators (see BudgetDiagnostics) --------
+    # All per-step column integrals per unit cross-sectional area:
+    # mass terms in kg m^-2, energy terms in J m^-2.
+    bud = {
+        k: np.zeros(nt - 1)
+        for k in (
+            "m_storage",
+            "m_boundary",
+            "m_thermal",
+            "m_phase",  # applied source (zero unless the flag is on)
+            "m_phase_omitted",  # always accumulated -- see below
+            "m_source",
+            "e_storage_scheme",
+            "e_storage_enthalpy",
+            "e_boundary_conduction",
+            "e_boundary_advection",
+            "e_source",
+            "f_mass_top",
+            "f_mass_bot",
+            "f_heat_top",
+            "f_heat_bot",
+        )
+    }
+    # Common keyword set for the enthalpy density, so the physics-level
+    # budget uses precisely the medium the solver is running on.
+    enth_kw = dict(
+        porosity=porosity,
+        rho_r=rho_r,
+        c_r=c_r,
+        rho_w=rho_w,
+        c_w=c_w,
+        rho_i=rho_i,
+        c_i=c_i,
+        L_f=L_f,
+    )
+
     S_i = ice_saturation(T, fc)
     k_rel0 = brooks_corey_k_rel(S_i, eta=eta_kr, S_w_residual=S_w_residual)
     T_all[0] = T
@@ -450,20 +675,9 @@ def run_column_fvm_permafoam(
             # =====================================================
             # 2) FACE DARCY FLUXES from the updated pressure
             # =====================================================
-            kK_face = M_face / rho_w  # k_rel K_zz / mu at faces
-            q_face = np.empty(nz + 1)
-            q_face[1:-1] = -kK_face * ((p_new[1:] - p_new[:-1]) / dz - rho_w * g)
-            # Top boundary face (half-cell to the Dirichlet p_top).
-            q_face[0] = -(M_cell[0] / rho_w) * ((p_new[0] - p_top_new) / (0.5 * dz) - rho_w * g)
-            # Bottom boundary face.
-            if bot_p_bc == "neumann_hydrostatic":
-                q_face[-1] = 0.0
-            elif bot_p_bc == "dirichlet":
-                q_face[-1] = -(M_cell[-1] / rho_w) * (
-                    (p_bot_fixed - p_new[-1]) / (0.5 * dz) - rho_w * g
-                )
-            else:  # zero-gradient: only gravity drives the bottom flux
-                q_face[-1] = -(M_cell[-1] / rho_w) * (-rho_w * g)
+            q_face = _face_darcy_flux(
+                p_new, M_cell, M_face, rho_w, g, dz, p_top_new, bot_p_bc, p_bot_fixed
+            )
 
             # =====================================================
             # 3) ENERGY EQUATION  ->  T_new   (tridiagonal / TDMA)
@@ -540,10 +754,110 @@ def run_column_fvm_permafoam(
         S_i = ice_saturation(T, fc)
         k_rel = brooks_corey_k_rel(S_i, eta=eta_kr, S_w_residual=S_w_residual)
 
+        # =====================================================
+        # 4) CONSERVATION BUDGETS for the accepted step
+        # =====================================================
+        # State: the accepted end-of-step fields (p, T, S_i).  Coefficients:
+        # the Picard-lagged face quantities the two linear systems were
+        # assembled from (M_face, lam_k / lam_face, C_app, S_w_k), which is
+        # why this has to happen here and not after the run.  The residual
+        # therefore measures the sequential-splitting plus under-relaxation
+        # error of the step -- see BudgetDiagnostics.
+        F_face = rho_w * q_face  # mass flux, kg m^-2 s^-1, positive down
+        G_face = _face_conductive_flux(T, lam_k, lam_face, dz, T_surf_new, q_bot)
+        J_face = _face_advective_flux(T, q_face, rho_w, c_w, T_surf_new)
+
+        # Mass:  rho_w phi beta_w dp/dt + d(rho_w q)/dz
+        #          = s_coup rho_w phi S_w alpha_w dT/dt
+        #            - rho_w phi dS_w/dt + Q_w
+        bud["m_storage"][n] = rho_w * porosity * beta_w * float(np.sum(p - p_old)) * dz
+        bud["m_boundary"][n] = (F_face[0] - F_face[-1]) * dt_s
+        bud["m_thermal"][n] = (
+            s_coup * rho_w * porosity * alpha_w * float(np.sum(S_w_k * (T - T_old))) * dz
+        )
+        # The phase-change storage source is accumulated whether or not it
+        # is applied: with the flag off (the default) this column measures
+        # exactly the mass source the reduced implementation omits.
+        phase_source = -rho_w * porosity * float(np.sum((1.0 - S_i) - S_w_old)) * dz
+        bud["m_phase_omitted"][n] = phase_source
+        if include_phase_change_storage:
+            bud["m_phase"][n] = phase_source
+        bud["m_source"][n] = float(np.sum(Q_w_prof)) * dz * dt_s
+
+        # Energy, scheme level: C_app dT/dt = d/dz(lambda dT/dz)
+        #                                     - rho_w c_w d(qT)/dz + Q_h
+        bud["e_storage_scheme"][n] = float(np.sum(C_app * (T - T_old))) * dz
+        # Energy, physics level: the conservative enthalpy balance, whose
+        # storage term carries the latent heat explicitly instead of
+        # folding it into a chord capacity.
+        H_new = enthalpy_density(T, S_i, **enth_kw)
+        H_old = enthalpy_density(T_old, 1.0 - S_w_old, **enth_kw)
+        bud["e_storage_enthalpy"][n] = float(np.sum(H_new - H_old)) * dz
+        bud["e_boundary_conduction"][n] = (G_face[0] - G_face[-1]) * dt_s
+        bud["e_boundary_advection"][n] = (J_face[0] - J_face[-1]) * dt_s
+        bud["e_source"][n] = float(np.sum(Q_heat_prof)) * dz * dt_s
+
+        bud["f_mass_top"][n] = F_face[0]
+        bud["f_mass_bot"][n] = F_face[-1]
+        bud["f_heat_top"][n] = G_face[0] + J_face[0]
+        bud["f_heat_bot"][n] = G_face[-1] + J_face[-1]
+
         T_all[n + 1] = T
         p_all[n + 1] = p
         S_all[n + 1] = S_i
         v_all[n + 1] = _darcy_cell_centred(p, k_rel, K_zz, mu, rho_w, g, dz, p_top_new, bot_p_bc)
+
+    e_boundary = bud["e_boundary_conduction"] + bud["e_boundary_advection"]
+    e_terms = {
+        "conduction": bud["e_boundary_conduction"],
+        "advection": bud["e_boundary_advection"],
+        "volumetric_source": bud["e_source"],
+    }
+    mass_budget = BudgetDiagnostics(
+        equation=(
+            "rho_w phi beta_w dp/dt + d(rho_w q)/dz = "
+            "s_coup rho_w phi S_w alpha_w dT/dt - rho_w phi dS_w/dt + Q_w "
+            "(the phase-change term is applied only when "
+            "include_phase_change_storage=True; note the storage term carries "
+            "phi beta_w, not phi S_w beta_w, so in partially frozen cells it "
+            "over-counts the compressible storage by 1/S_w)"
+        ),
+        units="kg m^-2 per time step",
+        storage=bud["m_storage"],
+        boundary_influx=bud["m_boundary"],
+        source=bud["m_thermal"] + bud["m_phase"] + bud["m_source"],
+        terms={
+            "thermal_expansion": bud["m_thermal"],
+            "phase_change_applied": bud["m_phase"],
+            "phase_change_omitted": bud["m_phase_omitted"],
+            "volumetric_source": bud["m_source"],
+        },
+    )
+    energy_budget_scheme = BudgetDiagnostics(
+        equation=(
+            "C_app dT/dt = d/dz(lambda_eff dT/dz) - rho_w c_w d(q T)/dz + Q_h "
+            "(the apparent-heat-capacity PDE the solver discretises)"
+        ),
+        units="J m^-2 per time step",
+        storage=bud["e_storage_scheme"],
+        boundary_influx=e_boundary,
+        source=bud["e_source"],
+        terms=e_terms,
+    )
+    energy_budget_enthalpy = BudgetDiagnostics(
+        equation=(
+            "dH/dt = d/dz(lambda_eff dT/dz) - rho_w c_w d(q T)/dz + Q_h, "
+            "H = (1-phi) rho_r c_r T + phi[(1-S_i) rho_w c_w + S_i rho_i c_i] T "
+            "- phi rho_w L_f S_i (the conservative enthalpy balance; its gap "
+            "from the scheme-level budget is the apparent-heat-capacity "
+            "chord error)"
+        ),
+        units="J m^-2 per time step",
+        storage=bud["e_storage_enthalpy"],
+        boundary_influx=e_boundary,
+        source=bud["e_source"],
+        terms=e_terms,
+    )
 
     return ColumnFVMResult(
         z=z,
@@ -553,4 +867,11 @@ def run_column_fvm_permafoam(
         S_i=S_all,
         v_darcy=v_all,
         picard_iters=picard_iters_log,
+        mass_flux_top=bud["f_mass_top"],
+        mass_flux_bot=bud["f_mass_bot"],
+        heat_flux_top=bud["f_heat_top"],
+        heat_flux_bot=bud["f_heat_bot"],
+        mass_budget=mass_budget,
+        energy_budget_scheme=energy_budget_scheme,
+        energy_budget_enthalpy=energy_budget_enthalpy,
     )

@@ -127,10 +127,17 @@ def test_decoupled_mass_eq_close_to_enthalpy_solver() -> None:
     assert res_e.S_i[-1, 0] > 0.5
 
 
-def test_energy_conservation_across_freeze_cycle() -> None:
-    """Integrate H(z) over depth before and after a freeze-thaw cycle.
-    With zero net surface forcing, the integrated sensible+latent
-    enthalpy should be conserved to within numerical error."""
+def test_fields_bounded_across_freeze_cycle() -> None:
+    """Drive the Crank-Nicolson solver through a full freeze-thaw cycle and
+    require the fields to stay finite and physical.
+
+    This is a robustness check, *not* a conservation check: it asserts only
+    that T and S_i remain finite and that S_i stays in [0, 1].  Quantitative
+    mass- and energy-budget closure is tested for the primary finite-volume
+    solver in ``tests/test_budget_residuals.py``, which audits the discrete
+    balances term by term; the Crank-Nicolson code carries no budget
+    instrumentation.
+    """
     # Start unfrozen, freeze, then unfreeze.
     nt = 401
     duration = 2.0 * YEAR_S
