@@ -6,7 +6,7 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/)
 [![Code style: Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![DOI](https://img.shields.io/badge/DOI-Zenodo%20on%20release-lightgrey.svg)](https://zenodo.org/)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.21349309.svg)](https://doi.org/10.5281/zenodo.21349309)
 
 Research code for coupled heat and water transport in the continental
 subsurface: finite-volume and finite-difference solvers with freeze–thaw phase
@@ -102,8 +102,12 @@ inversion recovery, IO, and Hypothesis property tests). GitHub Actions runs
 
 ## Citation
 
-See [`CITATION.cff`](CITATION.cff). A Zenodo DOI is minted from the GitHub
-release on publication.
+See [`CITATION.cff`](CITATION.cff).
+
+This repository is archived on Zenodo under the concept DOI
+[10.5281/zenodo.21349309](https://doi.org/10.5281/zenodo.21349309), which always
+resolves to the most recent archived version. Cite the *version* DOI of the
+specific release you used; each release lists its own version DOI on Zenodo.
 
 ## License
 
