@@ -4,7 +4,9 @@ title: >-
   continental subsurface
 message: >-
   If you use this software or its accompanying manuscript, please cite both
-  the manuscript and this repository (Zenodo DOI on release).
+  the manuscript and this repository. The DOI below is the Zenodo concept DOI
+  and always resolves to the most recent archived version; cite the version
+  DOI of the specific release you used.
 type: software
 version: 1.0.0
 date-released: '2026-08-03'
@@ -42,5 +44,7 @@ keywords:
   - geothermal
   - finite volume
   - conservation diagnostics
+doi: 10.5281/zenodo.21349309
+url: 'https://doi.org/10.5281/zenodo.21349309'
 repository-code: 'https://github.com/bijanf/GT_Theory'
 license: MIT

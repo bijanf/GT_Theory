@@ -28,7 +28,7 @@ a ceiling of ``1 / beta_w ~ 2.2 GPa`` per unit saturation change that is
 reached whenever a cell freezes through.  The two sweeps below establish
 this:
 
-* **Sweep A** varies the intrinsic permeability over seven decades at
+* **Sweep A** varies the intrinsic permeability over five decades at
   ``S_w_residual = 0``.  ``max|p|`` barely moves, because the bottleneck
   is ``k_rel``, not ``K_zz``.  It also does not respond to time-step
   refinement, so it is a property of the closure, not a resolution
@@ -265,7 +265,7 @@ def write_latex(rows: list[PairResult], path: Path, cfg: DrainedColumnConfig) ->
         r"$|\Delta S_w|/\beta_w$ is the closed-form pressure a hydraulically "
         r"isolated cell must develop when fluid compressibility is the only "
         r"sink for the source.  Sweep~A varies the intrinsic permeability "
-        r"over seven decades and barely moves the response; sweep~B shows "
+        r"over five decades and barely moves the response; sweep~B shows "
         r"that the residual unfrozen-water saturation is what actually "
         r"controls it.}",
         r"\label{tab:phase_change_sensitivity}",

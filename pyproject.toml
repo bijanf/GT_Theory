@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "gt-theory"
-version = "0.1.0"
-description = "Coupled thermal-hydraulic continental subsurface dynamics: solver, Bayesian inversion, and empirical fingerprints."
+version = "1.0.0"
+description = "Coupled thermal-hydraulic continental subsurface dynamics: finite-volume and finite-difference solvers with freeze-thaw, analytical benchmarks, conservation diagnostics, and regime analysis."
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.11"

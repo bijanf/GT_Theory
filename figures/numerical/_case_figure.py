@@ -54,11 +54,15 @@ def _panel_heatmap(
 
 def _panel_dimless_bar(ax, ds: xr.Dataset) -> None:
     keys = ["Pe_T", "L_calL", "Gamma_N_alpha", "N_p"]
+    # Label by the quantity actually stored, not by the field name: the
+    # `Gamma_N_alpha` key holds the coefficient ratio Gamma*N_alpha/N_p and
+    # `N_p` holds phi*beta_w*dp, the rigid-skeleton storage capacity -- NOT
+    # the manuscript's N_p = S_s*mu*L^2/(K_0*tau).  See theory.regime_coords.
     labels = [
         r"$\mathrm{Pe}_T$",
         r"$\mathcal{L}$",
-        r"$\Gamma N_\alpha$",
-        r"$N_p$",
+        r"$\Gamma N_\alpha/N_p$",
+        r"$\phi\beta_w\Delta p$",
     ]
     values = [float(ds.attrs.get(f"dimless.{k}", float("nan"))) for k in keys]
     x = np.arange(len(keys))
